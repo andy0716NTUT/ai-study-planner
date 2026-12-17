@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 智慧讀書規劃與學習進度追蹤系統</title>
+<style>
+:root{
+  --navy:#0b2440; --navy2:#123a63; --teal:#0e9594; --teal-d:#0a7372;
+  --amber:#f5a623; --bg:#eef3f7; --card:#fff; --ink:#1c2b3a; --muted:#6b7d8f;
+  --line:#dde6ee; --ok:#1d9e75; --warn:#d97706; --radius:16px;
+  --shadow:0 6px 24px rgba(11,36,64,.08);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(120deg,var(--navy),var(--navy2) 60%,var(--teal-d));color:#fff;padding:28px 0 64px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+header h1{font-size:28px;letter-spacing:.5px}
+header p{opacity:.85;margin-top:6px;font-size:14px}
+.mode-pill{display:inline-flex;align-items:center;gap:8px;margin-top:14px;background:rgba(255,255,255,.14);
+  border:1px solid rgba(255,255,255,.35);padding:6px 14px;border-radius:999px;font-size:13px}
+.mode-pill .dot{width:9px;height:9px;border-radius:50%;background:var(--amber)}
+.mode-pill.llm .dot{background:#2ee6a8}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;font-size:13px}
+.steps span{background:rgba(255,255,255,.12);padding:5px 12px;border-radius:999px}
+.steps b{color:var(--amber)}
+main{margin-top:-44px;padding-bottom:48px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.kpi{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px}
+.kpi .num{font-size:30px;font-weight:800;color:var(--navy)}
+.kpi .num small{font-size:14px;color:var(--muted);font-weight:600}
+.kpi .label{color:var(--muted);font-size:13px;margin-top:2px}
+.kpi .bar{height:8px;background:var(--line);border-radius:99px;margin-top:10px;overflow:hidden}
+.kpi .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),#2ee6a8);border-radius:99px;transition:width .5s}
+.layout{display:grid;grid-template-columns:360px 1fr;gap:16px;align-items:start}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px}
+.card h2{font-size:17px;color:var(--navy);display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.card h2 .tag{font-size:11px;background:#e6f4f4;color:var(--teal-d);padding:2px 8px;border-radius:99px;font-weight:700}
+label{display:block;font-size:13px;font-weight:700;color:var(--navy);margin:14px 0 6px}
+label:first-of-type{margin-top:0}
+.hint{font-weight:400;color:var(--muted);font-size:12px}
+textarea,input[type=date],input[type=text]{width:100%;border:1.5px solid var(--line);border-radius:10px;
+  padding:10px 12px;font:inherit;font-size:14px;background:#fbfdff;transition:border-color .15s}
+textarea:focus,input:focus{outline:none;border-color:var(--teal)}
+.range-row{display:flex;align-items:center;gap:12px}
+input[type=range]{flex:1;accent-color:var(--teal)}
+.range-val{font-weight:800;color:var(--teal-d);min-width:64px;text-align:right}
+.btn{border:none;cursor:pointer;font:inherit;font-weight:700;border-radius:10px;padding:11px 18px;
+  font-size:14px;transition:transform .08s,box-shadow .15s,background .15s}
+.btn:active{transform:translateY(1px)}
+.btn-primary{background:linear-gradient(120deg,var(--teal),var(--teal-d));color:#fff;width:100%;margin-top:18px;
+  box-shadow:0 6px 16px rgba(14,149,148,.35);font-size:15px;padding:13px}
+.btn-primary:hover{box-shadow:0 8px 20px rgba(14,149,148,.45)}
+.btn-ghost{background:#eef4f8;color:var(--navy)}
+.btn-ghost:hover{background:#e0ebf3}
+.btn-amber{background:#fff3df;color:#92580a}
+.btn-amber:hover{background:#ffe8c2}
+.btn[disabled]{opacity:.55;cursor:wait}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.day{border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px;background:#fbfdff}
+.day.today{border-color:var(--teal);background:#f2fbfa}
+.day-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.day-head b{color:var(--navy)}
+.day-head .today-tag{background:var(--teal);color:#fff;font-size:11px;padding:2px 8px;border-radius:99px;margin-left:8px}
+.day-head .sum{color:var(--muted);font-size:13px}
+.task{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer}
+.task:hover{background:#eef4f8}
+.task input{width:18px;height:18px;accent-color:var(--teal);cursor:pointer;flex:none}
+.task .chip{font-size:11px;font-weight:800;color:#fff;padding:2px 9px;border-radius:99px;flex:none}
+.task .title{flex:1;font-size:14px}
+.task.done .title{color:var(--muted);text-decoration:line-through}
+.task .hrs{color:var(--muted);font-size:13px;flex:none}
+.learn-btn{flex:none;border:1.5px solid var(--teal);background:#e6f4f4;color:var(--teal-d);
+  border-radius:99px;padding:4px 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.learn-btn:hover{background:var(--teal);color:#fff}
+#learnOverlay{position:fixed;inset:0;background:rgba(11,36,64,.55);z-index:60;display:none;
+  align-items:flex-start;justify-content:center;padding:24px 14px;overflow-y:auto}
+#learnOverlay.show{display:flex}
+.learn-panel{background:#fff;border-radius:18px;max-width:760px;min-width:0;width:100%;padding:26px 28px;overflow-wrap:anywhere;
+  box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.learn-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.learn-head h2{color:var(--navy);font-size:20px}
+.learn-meta{color:var(--muted);font-size:13px;margin-top:4px}
+.learn-close{border:none;background:#eef4f8;border-radius:50%;width:36px;height:36px;font-size:16px;cursor:pointer;flex:none}
+.learn-sec{margin-top:20px}
+.learn-sec h3{color:var(--navy);font-size:15px;margin-bottom:9px}
+.learn-sec ul{margin-left:20px}
+.learn-sec li{margin:6px 0;font-size:14px;line-height:1.65}
+.learn-box{background:#f2fbfa;border:1.5px solid #cdeae9;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.7;white-space:pre-wrap}
+.exercise{border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:10px;font-size:14px;line-height:1.65}
+.exercise details{margin-top:8px}
+.exercise summary{color:var(--teal-d);font-size:13px}
+.exercise .ans{background:#fff8ec;border-radius:8px;padding:10px 12px;margin-top:8px;white-space:pre-wrap}
+.learn-text{white-space:pre-wrap}
+.learn-text code{font: .95em Consolas,"Courier New",monospace;background:#dfedee;color:#104f58;padding:1px 4px;border-radius:4px}
+.code-block{margin:10px 0 14px;border-radius:10px;background:#10263b;color:#eaf4ff;overflow:hidden;white-space:normal}
+.code-block:first-child,.learn-table:first-child{margin-top:0}
+.code-block:last-child,.learn-table:last-child{margin-bottom:0}
+.code-head{display:flex;align-items:center;justify-content:space-between;padding:5px 12px 5px 16px;
+  background:#1d3952;color:#a4ebe3;font-size:12px;font-weight:700}
+.copy-code{background:transparent;border:1px solid #638096;border-radius:6px;padding:4px 10px;color:#fff;font:inherit;cursor:pointer}
+.copy-code:hover{background:#32536e}
+.code-block pre{margin:0;padding:14px 16px;overflow-x:auto;white-space:pre;overflow-wrap:normal;tab-size:4}
+.code-block code{font:14px/1.6 Consolas,"Courier New",monospace}
+.learn-table{overflow-x:auto;margin:10px 0 14px;white-space:normal}
+.learn-table table{border-collapse:collapse;width:100%;background:white;text-align:left;font-size:13px}
+.learn-table th,.learn-table td{border:1px solid var(--line);padding:8px 10px;min-width:100px}
+.learn-table th{background:#e6f4f4;color:var(--navy)}
+@media(max-width:540px){
+  #learnOverlay{padding:12px 8px}
+  .learn-panel{padding:18px 14px}
+  .learn-box,.exercise{padding:12px 10px}
+  .code-block pre{padding:12px}
+  .code-block code{font-size:13px}
+}
+.kw-chip{display:inline-block;background:#eef4f8;color:var(--navy);border-radius:99px;
+  padding:4px 12px;font-size:12px;font-weight:700;margin:0 6px 8px 0}
+.learn-loading{text-align:center;color:var(--muted);padding:44px 0;font-size:15px}
+.empty{text-align:center;color:var(--muted);padding:44px 20px;font-size:15px}
+.empty .big{font-size:44px;margin-bottom:10px}
+.stat-row{display:grid;grid-template-columns:110px 1fr 92px;gap:12px;align-items:center;padding:8px 0;font-size:14px}
+.stat-row .bar{height:12px;background:var(--line);border-radius:99px;overflow:hidden}
+.stat-row .bar i{display:block;height:100%;border-radius:99px;transition:width .5s}
+.stat-row .val{text-align:right;color:var(--muted);font-size:13px}
+details{margin-top:16px}
+summary{cursor:pointer;font-weight:700;color:var(--navy);font-size:14px;padding:6px 0}
+details textarea{margin-top:8px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+.compare .col{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px}
+.compare h3{font-size:14px;color:var(--navy);margin-bottom:8px}
+.compare li{margin:4px 0 4px 18px;color:#3c4f63}
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,80px);background:var(--navy);color:#fff;
+  padding:13px 22px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:14px;max-width:90vw;
+  transition:transform .3s;z-index:50}
+#toast.show{transform:translate(-50%,0)}
+#toast.warn{background:#92400e}
+.spinner{display:inline-block;width:15px;height:15px;border:2.5px solid rgba(255,255,255,.4);
+  border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.section{margin-top:16px}
+.chip-grid{display:flex;flex-wrap:wrap;gap:8px}
+.pick-chip{border:1.5px solid var(--line);background:#fbfdff;color:var(--navy);border-radius:999px;
+  padding:7px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:all .15s}
+.pick-chip:hover{border-color:var(--teal)}
+.pick-chip.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.pick-chip.weak-on{background:var(--amber);border-color:var(--amber);color:#5c3a02}
+.subject-card{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px;background:#fbfdff}
+.subject-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
+.subject-head b{color:var(--navy);font-size:15px}
+.remove-btn{border:none;background:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:2px 6px}
+.remove-btn:hover{color:#d95d5d}
+.add-row{display:flex;gap:8px;margin-top:10px}
+.add-row input{flex:1}
+.add-row .btn{flex:none;padding:9px 14px}
+.unit-add{margin-top:9px}
+.unit-add input{padding:8px 11px;font-size:13px}
+.weak-group{margin-top:8px}
+.weak-group .wg-name{font-size:12px;font-weight:800;color:var(--muted);margin-bottom:6px}
+.empty-hint{color:var(--muted);font-size:13px;padding:6px 0}
+@media(max-width:880px){.layout{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}
+  header h1{font-size:22px}.compare{grid-template-columns:1fr}
+  .wrap{padding:0 14px}.card{padding:16px}
+  .pick-chip{min-height:40px;padding:9px 16px;font-size:14px}
+  .btn{min-height:44px}.task{min-height:48px;padding:10px}
+  .task input[type=checkbox]{width:20px;height:20px;flex:none}
+  input,select,textarea{font-size:16px}
+  .remove-btn{padding:8px 12px;font-size:18px}
+  .stat-row{grid-template-columns:84px 1fr 76px;gap:8px;font-size:13px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>📚 AI 智慧讀書規劃與學習進度追蹤系統</h1>
+    <p>Planning Agent 兩階段規劃：先拆解任務，再排進每日時間表；進度落後時動態重新分配。</p>
+    <div class="mode-pill" id="modePill"><span class="dot"></span><span id="modeText">載入中…</span></div>
+    <div class="steps">
+      <span><b>1</b> 輸入考試資訊</span><span><b>2</b> 產生計畫</span>
+      <span><b>3</b> 勾選完成進度</span><span><b>4</b> 落後就重新排程</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="kpis">
+    <div class="kpi"><div class="num" id="kDays">–</div><div class="label">距離考試（天）</div></div>
+    <div class="kpi"><div class="num" id="kTasks">0</div><div class="label">總任務數</div></div>
+    <div class="kpi"><div class="num" id="kHours">0<small> 小時</small></div><div class="label">總讀書時數</div></div>
+    <div class="kpi"><div class="num" id="kRate">0<small>%</small></div><div class="label">整體完成率</div>
+      <div class="bar"><i id="kRateBar" style="width:0%"></i></div></div>
+  </section>
+
+  <div class="layout">
+    <section class="card">
+      <h2>🎯 考試資訊 <span class="tag">輸入</span></h2>
+      <label>選擇科目 <span class="hint">點選常用科目，可複選</span></label>
+      <div class="chip-grid" id="subjectMenu"></div>
+      <div class="add-row">
+        <input type="text" id="customSubject" placeholder="自訂科目，例如：資訊安全">
+        <button class="btn btn-ghost" id="addSubjectBtn" type="button">＋ 新增科目</button>
+      </div>
+      <label>各科單元 <span class="hint">點選要讀的單元，也可自行新增</span></label>
+      <div id="subjectCards"></div>
+      <label>考試日期</label>
+      <input type="date" id="examDate">
+      <label>每日可讀書時間</label>
+      <div class="range-row">
+        <input type="range" id="dailyHours" min="0.5" max="12" step="0.5" value="3">
+        <span class="range-val" id="dailyHoursVal">3 小時</span>
+      </div>
+      <label>較不熟悉的單元 <span class="hint">點選標記，會自動加強練習</span></label>
+      <div id="weakPicker"></div>
+      <button class="btn btn-primary" id="genBtn">🚀 產生讀書計畫</button>
+
+      <details id="stage1Box">
+        <summary>✏️ 第一階段規劃（可修改後重新產生）</summary>
+        <textarea id="stage1" rows="10" placeholder="產生計畫後，任務拆解會出現在這裡（每行：科目 | 任務 | 時數）"></textarea>
+        <div class="actions">
+          <button class="btn btn-ghost" id="regenBtn">依修改內容重新產生時間表</button>
+        </div>
+      </details>
+    </section>
+
+    <div>
+      <section class="card">
+        <h2>🗓️ 每日讀書時間表 <span class="tag">第二階段</span></h2>
+        <div id="timetable"><div class="empty"><div class="big">📖</div>還沒有計畫，先在左邊輸入考試資訊，按「產生讀書計畫」。</div></div>
+        <div class="actions">
+          <button class="btn btn-amber" id="reschedBtn">🔄 動態重新排程（未完成重新分配）</button>
+          <a class="btn btn-ghost" href="/api/export" style="text-decoration:none">⬇️ 匯出 JSON</a>
+        </div>
+        <div id="compareBox"></div>
+      </section>
+
+      <section class="card section">
+        <h2>📊 各科目完成率 <span class="tag">分析</span></h2>
+        <div id="stats"><div class="empty" style="padding:20px">產生計畫後顯示統計。</div></div>
+      </section>
+    </div>
+  </div>
+</main>
+<div id="learnOverlay"><div class="learn-panel" id="learnPanel"></div></div>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = ["#0e9594","#123a63","#f5a623","#7c5cbf","#d95d5d","#1d9e75","#4c78a8","#c26d9e"];
+let state = {tasks:[], stats:[]};
+let subjectColor = {};
+
+function toast(msg, warn=false){
+  const t = $("toast"); t.textContent = msg;
+  t.className = "show" + (warn ? " warn" : "");
+  clearTimeout(t._h); t._h = setTimeout(()=> t.className = "", 4200);
+}
+async function api(path, body){
+  const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"},
+                               body: JSON.stringify(body)});
+  const data = await r.json();
+  if(!r.ok) throw new Error(data.error || "發生錯誤");
+  return data;
+}
+// ---- 常用科目選單 ----
+const CATALOG = {
+  "微積分":["極限與連續","微分","積分","級數","偏微分","重積分"],
+  "線性代數":["向量空間","矩陣運算","特徵值與特徵向量","線性變換","最小平方法"],
+  "機率統計":["機率分布","期望值與變異數","抽樣分布","假設檢定","迴歸分析"],
+  "資料結構":["陣列與鏈結串列","堆疊與佇列","樹","圖","雜湊","排序與搜尋"],
+  "演算法":["複雜度分析","分治法","動態規劃","貪婪演算法","圖演算法"],
+  "作業系統":["行程與執行緒","CPU 排程","記憶體管理","檔案系統","同步與死結"],
+  "計算機網路":["OSI 模型","TCP/IP","路由","HTTP 與 DNS","網路安全基礎"],
+  "資料庫":["ER 模型","SQL","正規化","索引","交易與並行控制"],
+  "程式設計":["變數與迴圈","函式","物件導向","例外處理","檔案處理"],
+  "資訊安全":["密碼學基礎","網路攻擊","存取控制","安全協定"],
+  "英文":["閱讀","文法","單字","聽力","寫作"],
+  "物理":["力學","電磁學","熱力學","光學"],
+  "化學":["原子結構","化學鍵","酸鹼平衡","有機化學"],
+  "經濟學":["供需理論","市場結構","總體經濟指標","貨幣政策"],
+};
+// selection: {科目: {units:Set(已選單元), custom:[自訂單元]}}
+const selection = {};
+const weakSet = new Set();
+function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function addSubject(name, presetUnits=[]){
+  if(selection[name]) return;
+  selection[name] = {units:new Set(presetUnits), custom:[]};
+  renderPicker();
+}
+function renderPicker(){
+  // 科目選單
+  $("subjectMenu").innerHTML = Object.keys(CATALOG).map(name =>
+    `<button type="button" class="pick-chip ${selection[name]?'on':''}" data-subject="${esc(name)}">${esc(name)}</button>`
+  ).join("");
+  $("subjectMenu").querySelectorAll("[data-subject]").forEach(b =>
+    b.addEventListener("click", ()=>{
+      const name = b.dataset.subject;
+      if(selection[name]){ delete selection[name]; }
+      else addSubject(name, CATALOG[name].slice(0,3));
+      renderPicker();
+    }));
+  // 各科單元卡
+  const names = Object.keys(selection);
+  $("subjectCards").innerHTML = names.length ? names.map(name=>{
+    const sel = selection[name];
+    const allUnits = [...(CATALOG[name]||[]), ...sel.custom];
+    return `<div class="subject-card">
+      <div class="subject-head"><b>${esc(name)}</b>
+        <button type="button" class="remove-btn" data-remove="${esc(name)}" title="移除科目">✕</button></div>
+      <div class="chip-grid">${allUnits.map(u =>
+        `<button type="button" class="pick-chip ${sel.units.has(u)?'on':''}"
+          data-unit="${esc(u)}" data-owner="${esc(name)}">${esc(u)}</button>`).join("")}</div>
+      <div class="add-row unit-add">
+        <input type="text" placeholder="新增單元，例如：期末重點" data-custom-unit="${esc(name)}">
+        <button type="button" class="btn btn-ghost" data-add-unit="${esc(name)}">＋ 單元</button>
+      </div></div>`;
+  }).join("") : '<div class="empty-hint">尚未選擇科目，先點上方常用科目或新增自訂科目。</div>';
+  $("subjectCards").querySelectorAll("[data-remove]").forEach(b =>
+    b.addEventListener("click", ()=>{ delete selection[b.dataset.remove]; renderPicker(); }));
+  $("subjectCards").querySelectorAll("[data-unit]").forEach(b =>
+    b.addEventListener("click", ()=>{
+      const units = selection[b.dataset.owner].units;
+      units.has(b.dataset.unit) ? units.delete(b.dataset.unit) : units.add(b.dataset.unit);
+      renderPicker();
+    }));
+  const addUnit = name => {
+    const input = $("subjectCards").querySelector(`[data-custom-unit="${CSS.escape(name)}"]`);
+    const v = input.value.trim();
+    if(!v) return;
+    if(!selection[name].custom.includes(v) && !(CATALOG[name]||[]).includes(v))
+      selection[name].custom.push(v);
+    selection[name].units.add(v);
+    renderPicker();
+  };
+  $("subjectCards").querySelectorAll("[data-add-unit]").forEach(b =>
+    b.addEventListener("click", ()=> addUnit(b.dataset.addUnit)));
+  $("subjectCards").querySelectorAll("[data-custom-unit]").forEach(inp =>
+    inp.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); addUnit(inp.dataset.customUnit); } }));
+  // 弱點單元勾選（只列已選單元）
+  const groups = names.filter(n => selection[n].units.size);
+  // 清掉已取消選取的弱點
+  const chosen = new Set(groups.flatMap(n => [...selection[n].units]));
+  [...weakSet].forEach(u => { if(!chosen.has(u)) weakSet.delete(u); });
+  $("weakPicker").innerHTML = groups.length ? groups.map(name =>
+    `<div class="weak-group"><div class="wg-name">${esc(name)}</div>
+     <div class="chip-grid">${[...selection[name].units].map(u =>
+       `<button type="button" class="pick-chip ${weakSet.has(u)?'weak-on':''}" data-weak="${esc(u)}">${esc(u)}</button>`).join("")}
+     </div></div>`).join("")
+    : '<div class="empty-hint">先選科目與單元，這裡會出現可標記的弱點單元。</div>';
+  $("weakPicker").querySelectorAll("[data-weak]").forEach(b =>
+    b.addEventListener("click", ()=>{
+      weakSet.has(b.dataset.weak) ? weakSet.delete(b.dataset.weak) : weakSet.add(b.dataset.weak);
+      renderPicker();
+    }));
+}
+$("addSubjectBtn").addEventListener("click", ()=>{
+  const v = $("customSubject").value.trim();
+  if(!v){ toast("請先輸入自訂科目名稱", true); return; }
+  addSubject(v); $("customSubject").value = "";
+});
+$("customSubject").addEventListener("keydown", e=>{
+  if(e.key==="Enter"){ e.preventDefault(); $("addSubjectBtn").click(); }
+});
+// 預設選取（與舊版範例相同）
+addSubject("微積分", ["微分","積分"]);
+addSubject("英文", ["閱讀","文法"]);
+addSubject("資料結構", ["樹","圖"]);
+weakSet.add("積分"); weakSet.add("文法");
+renderPicker();
+
+function formBody(){
+  const lines = Object.entries(selection)
+    .filter(([,s]) => s.units.size)
+    .map(([name,s]) => `${name}: ${[...s.units].join(", ")}`);
+  return {subjects:lines.join("\n"), exam_date:$("examDate").value,
+          daily_hours:parseFloat($("dailyHours").value), weak:[...weakSet].join(", ")};
+}
+function colorOf(subject){
+  if(!(subject in subjectColor))
+    subjectColor[subject] = COLORS[Object.keys(subjectColor).length % COLORS.length];
+  return subjectColor[subject];
+}
+const WEEK = ["日","一","二","三","四","五","六"];
+function dayLabel(iso){
+  const d = new Date(iso + "T00:00:00");
+  return `${d.getMonth()+1}/${d.getDate()}（週${WEEK[d.getDay()]}）`;
+}
+function render(data){
+  state = data;
+  $("modeText").textContent = data.mode;
+  $("modePill").classList.toggle("llm", !!data.llm);
+  if(data.stage1_text) $("stage1").value = data.stage1_text;
+
+  const tasks = data.tasks || [];
+  const done = tasks.filter(t=>t.done).length;
+  const hours = tasks.reduce((s,t)=>s+t.hours,0);
+  if(data.days_left !== undefined) $("kDays").textContent = data.days_left;
+  else if($("examDate").value){
+    const diff = Math.round((new Date($("examDate").value) - new Date(new Date().toDateString()))/864e5);
+    $("kDays").textContent = Math.max(diff,0);
+  }
+  $("kTasks").textContent = tasks.length;
+  $("kHours").innerHTML = hours.toFixed(1) + "<small> 小時</small>";
+  const rate = tasks.length ? Math.round(done/tasks.length*100) : 0;
+  $("kRate").innerHTML = rate + "<small>%</small>";
+  $("kRateBar").style.width = rate + "%";
+
+  // timetable grouped by date
+  const tt = $("timetable");
+  if(!tasks.length){
+    tt.innerHTML = '<div class="empty"><div class="big">📖</div>還沒有計畫，先在左邊輸入考試資訊，按「產生讀書計畫」。</div>';
+  }else{
+    const byDay = {};
+    tasks.forEach(t => (byDay[t.scheduled_date] ||= []).push(t));
+    const today = new Date().toLocaleDateString("sv-SE");
+    tt.innerHTML = Object.keys(byDay).sort().map(day=>{
+      const list = byDay[day];
+      const sum = list.reduce((s,t)=>s+t.hours,0).toFixed(1);
+      const doneN = list.filter(t=>t.done).length;
+      return `<div class="day ${day===today?'today':''}">
+        <div class="day-head"><span><b>${dayLabel(day)}</b>${day===today?'<span class="today-tag">今天</span>':''}</span>
+        <span class="sum">${doneN}/${list.length} 項 · ${sum} 小時</span></div>
+        ${list.map(t=>`<label class="task ${t.done?'done':''}">
+          <input type="checkbox" data-id="${t.id}" ${t.done?'checked':''}>
+          <span class="chip" style="background:${colorOf(t.subject)}">${t.subject}</span>
+          <span class="title">${t.title}</span><span class="hrs">${t.hours} 小時</span>
+          <button type="button" class="learn-btn" data-learn="${t.id}">📖 學習</button>
+        </label>`).join("")}
+      </div>`;
+    }).join("");
+    tt.querySelectorAll("input[type=checkbox]").forEach(cb =>
+      cb.addEventListener("change", saveProgress));
+    tt.querySelectorAll("[data-learn]").forEach(b =>
+      b.addEventListener("click", e=>{
+        e.preventDefault(); e.stopPropagation();
+        const t = state.tasks.find(x => x.id == b.dataset.learn);
+        if(t) openLearning(t.subject, t.title);
+      }));
+  }
+
+  // stats
+  const st = $("stats");
+  if(!data.stats || !data.stats.length){
+    st.innerHTML = '<div class="empty" style="padding:20px">產生計畫後顯示統計。</div>';
+  }else{
+    st.innerHTML = data.stats.map(s=>`<div class="stat-row">
+      <b>${s.subject}</b>
+      <div class="bar"><i style="width:${s.rate}%;background:${colorOf(s.subject)}"></i></div>
+      <span class="val">${s.done}/${s.total} · ${s.rate}%</span></div>`).join("");
+  }
+}
+// ---- 學習資源面板 ----
+// Only render supported Markdown tokens. Model output is always escaped first.
+function learningInline(text){
+  return esc(text).replace(/`([^`\n]+)`|\*\*([^*\n]+)\*\*/g, (_,code,bold) =>
+    code !== undefined ? "<code>"+code+"</code>" : "<strong>"+bold+"</strong>");
+}
+
+function learningTable(lines){
+  if(lines.length < 3 || !lines.every(line=>/^\s*\|.*\|\s*$/.test(line))) return "";
+  const rows = lines.map(line=>line.trim().slice(1,-1).split("|").map(cell=>cell.trim()));
+  if(!rows[1].every(cell=>/^:?-{3,}:?$/.test(cell)) ||
+     !rows.every(row=>row.length === rows[0].length)) return "";
+  const rowHtml = (row,tag)=>"<tr>"+row.map(cell=>
+    "<"+tag+">"+learningInline(cell)+"</"+tag+">").join("")+"</tr>";
+  return '<div class="learn-table"><table><thead>'+rowHtml(rows[0],"th")+
+    "</thead><tbody>"+rows.slice(2).map(row=>rowHtml(row,"td")).join("")+"</tbody></table></div>";
+}
+
+function learningContent(text){
+  const lines = text.replace(/\r\n?/g,"\n").split("\n");
+  const parts = [];
+  let prose = [];
+  function flush(){
+    if(prose.length) parts.push('<span class="learn-text">'+learningInline(prose.join("\n"))+'</span>');
+    prose = [];
+  }
+  for(let i=0; i<lines.length; i++){
+    const open = lines[i].match(/^([ \t]*)(`{3,}|~{3,})[ \t]*([^\s`~]*)[^\n]*$/);
+    if(!open){ prose.push(lines[i]); continue; }
+    flush();
+    const [,indent,fence,lang] = open;
+    const close = new RegExp("^[ \\t]*"+fence[0]+"{"+fence.length+",}[ \\t]*$");
+    const code = [];
+    while(++i < lines.length && !close.test(lines[i])){
+      // Strip the list's indentation, keeping the program's own indentation.
+      code.push(lines[i].startsWith(indent) ? lines[i].slice(indent.length) : lines[i]);
+    }
+    const table = /^(md|markdown)?$/i.test(lang) && learningTable(code);
+    if(table){ parts.push(table); continue; }
+    const label = lang ? lang.toUpperCase() : "程式碼";
+    parts.push('<div class="code-block"><div class="code-head"><span>'+esc(label)+
+      '</span><button type="button" class="copy-code">複製</button></div>'+
+      '<pre tabindex="0"><code>'+esc(code.join("\n"))+'</code></pre></div>');
+  }
+  flush();
+  return parts.join("");
+}
+
+$("learnPanel").addEventListener("click", async e=>{
+  const button = e.target.closest(".copy-code");
+  if(!button) return;
+  const code = button.closest(".code-block").querySelector("code");
+  try{
+    await navigator.clipboard.writeText(code.textContent);
+    button.textContent = "已複製";
+  }catch{
+    const selection = window.getSelection();
+    selection.selectAllChildren(code);
+    button.textContent = "已選取，請手動複製";
+  }
+  setTimeout(()=>{button.textContent = "複製";},2000);
+});
+
+async function openLearning(subject, title, force=false){
+  const ov = $("learnOverlay"), panel = $("learnPanel");
+  ov.classList.add("show");
+  panel.innerHTML = `<div class="learn-loading"><span class="spinner" style="border-color:#cdeae9;border-top-color:var(--teal)"></span>正在準備「${esc(title)}」的學習資源…</div>`;
+  try{
+    const d = await api("/api/learning", {subject, title, force});
+    const c = d.content;
+    panel.innerHTML = `
+      <div class="learn-head"><div>
+        <h2>📖 ${esc(d.unit)}</h2>
+        <div class="learn-meta">${esc(subject)} · ${esc(title)} ·
+          ${d.mode==="llm" ? "🤖 LLM 生成（Groq）" : "📐 範本式學習指引（設定 GROQ_API_KEY 後由 LLM 生成完整內容）"}
+          ${d.cached ? "· 已快取" : ""}</div></div>
+        <button class="learn-close" id="learnClose">✕</button></div>
+      <div class="learn-sec"><h3>📌 重點整理</h3>
+        <ul>${c.summary.map(s=>`<li>${learningContent(s)}</li>`).join("")}</ul></div>
+      <div class="learn-sec"><h3>✏️ 例題講解</h3>
+        <div class="learn-box"><b>題目：</b>${learningContent(c.example.question)}\n\n<b>講解：</b>${learningContent(c.example.solution)}</div></div>
+      <div class="learn-sec"><h3>🧪 練習題</h3>
+        ${c.exercises.map((e,i)=>`<div class="exercise"><b>第 ${i+1} 題：</b>${learningContent(e.question)}
+          ${e.hint?`<details><summary>💡 看提示</summary><div class="ans">${learningContent(e.hint)}</div></details>`:""}
+          <details><summary>✅ 看答案與解析</summary><div class="ans">${learningContent(e.answer)}</div></details>
+        </div>`).join("")}</div>
+      <div class="learn-sec"><h3>🔎 延伸關鍵字</h3>
+        ${c.keywords.map(k=>`<span class="kw-chip">${esc(k)}</span>`).join("")}</div>
+      <div class="actions">
+        <button class="btn btn-ghost" id="learnRegen">🔄 重新生成</button>
+      </div>`;
+    $("learnClose").addEventListener("click", ()=> ov.classList.remove("show"));
+    $("learnRegen").addEventListener("click", ()=> openLearning(subject, title, true));
+  }catch(e){
+    panel.innerHTML = `<div class="learn-loading">載入失敗：${esc(e.message)}<br><br>
+      <button class="btn btn-ghost" onclick="document.getElementById('learnOverlay').classList.remove('show')">關閉</button></div>`;
+  }
+}
+$("learnOverlay").addEventListener("click", e=>{
+  if(e.target === $("learnOverlay")) $("learnOverlay").classList.remove("show");
+});
+async function saveProgress(){
+  const ids = [...document.querySelectorAll("#timetable input:checked")]
+    .map(cb => parseInt(cb.dataset.id));
+  try{
+    render(await api("/api/progress", {done_ids: ids}));
+    const done = state.tasks.filter(t=>t.done).length;
+    toast(`進度已儲存：完成 ${done}/${state.tasks.length} 項`);
+  }catch(e){ toast(e.message, true); }
+}
+function overflowNote(data){
+  if(data.overflow) toast(`⚠️ 時間不足：${data.overflow} 項任務（約 ${data.overflow_hours} 小時）排不進去，請增加每日時數或刪減任務。`, true);
+}
+$("genBtn").addEventListener("click", async ()=>{
+  if(!formBody().subjects){ toast("請至少選擇一科並勾選單元", true); return; }
+  const btn = $("genBtn"); btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>規劃中…';
+  try{
+    const data = await api("/api/generate", formBody());
+    $("compareBox").innerHTML = "";
+    render(data);
+    toast(`計畫產生完成：${data.tasks.length} 項任務（${data.used_mode==="llm"?"LLM":"規則式"}規劃）`);
+    overflowNote(data);
+  }catch(e){ toast(e.message, true); }
+  btn.disabled = false; btn.textContent = "🚀 產生讀書計畫";
+});
+$("regenBtn").addEventListener("click", async ()=>{
+  try{
+    const data = await api("/api/regenerate",
+      {...formBody(), stage1_text: $("stage1").value});
+    render(data); toast("已依修改內容重新產生時間表"); overflowNote(data);
+  }catch(e){ toast(e.message, true); }
+});
+$("reschedBtn").addEventListener("click", async ()=>{
+  if(!state.tasks.length){ toast("還沒有計畫可以重新排程", true); return; }
+  try{
+    const data = await api("/api/reschedule", formBody());
+    const summarize = list => {
+      const by = {};
+      list.forEach(t => by[t.scheduled_date] = (by[t.scheduled_date]||0)+1);
+      return Object.keys(by).sort().map(d=>`<li>${dayLabel(d)}：${by[d]} 項</li>`).join("");
+    };
+    render(data);
+    $("compareBox").innerHTML = `<div class="compare">
+      <div class="col"><h3>重新排程前</h3><ul>${summarize(data.before||[])}</ul></div>
+      <div class="col"><h3>重新排程後</h3><ul>${summarize(data.tasks)}</ul></div></div>`;
+    toast("重新排程完成：未完成任務已依剩餘天數重新分配");
+    overflowNote(data);
+  }catch(e){ toast(e.message, true); }
+});
+$("dailyHours").addEventListener("input", e =>
+  $("dailyHoursVal").textContent = e.target.value + " 小時");
+
+// init: exam date = today + 14 days, load existing state
+$("examDate").value = new Date(Date.now() + 14*864e5).toLocaleDateString("sv-SE");
+fetch("/api/state").then(r=>r.json()).then(render)
+  .catch(()=> toast("無法連到本機伺服器", true));
+</script>
+</body>
+</html>

@@ -1,0 +1,298 @@
+--- a/planner.py
++++ b/planner.py
+@@ -267,3 +267,151 @@
+     g["完成率%"] = (g["已完成"] / g["總任務"] * 100).round(1)
+     return g.rename(columns={"subject": "科目"})
+ 
++
++# ---------------------------------------------------------------- learning resources
++import hashlib
++from datetime import datetime, timezone
++
++# 從任務標題反推單元名稱（規則式任務模板 / 弱項模板）
++_UNIT_PATTERNS = [
++    r"^整理(.+?)重點筆記", r"^研讀(.+?)教材與範例", r"^練習(.+?)習題",
++    r"^訂正(.+?)錯題並複習", r"^加強(.+?)觀念釐清", r"^(.+?)弱項專項練習",
++    r"^(.+?)模擬測驗與總複習",
++]
++
++
++def extract_unit(subject: str, title: str) -> str:
++    t = re.sub(r"（第\d+部分）$", "", title or "").strip()
++    for pat in _UNIT_PATTERNS:
++        m = re.match(pat, t)
++        if m:
++            unit = m.group(1).strip()
++            return subject if unit == subject else unit
++    return t or subject
++
++
++def rule_based_learning(subject: str, title: str) -> dict:
++    """範本式學習指引（無 LLM 時使用）：依單元產生學習流程、自我檢核與練習方向。"""
++    unit = extract_unit(subject, title)
++    topic = f"{subject}「{unit}」" if unit != subject else subject
++    return {
++        "unit": unit,
++        "summary": [
++            f"先用 10 分鐘瀏覽教材中{topic}的章節標題與圖表，寫下你預測的 3 個核心概念。",
++            f"逐段研讀定義與定理：每個新名詞用自己的話寫一句解釋，並各舉一個例子。",
++            f"整理公式／規則清單，標註每個公式的適用條件與常見誤用情境。",
++            f"對照課本範例遮住解答重做一次，卡住的步驟就是你的弱點，記錄下來。",
++            f"最後用 5 分鐘口頭講解{topic}給假想同學聽，講不順的地方回頭補強。",
++        ],
++        "example": {
++            "question": f"範例講解流程：挑教材中{topic}的第一道範例題，先只看題目自己列出已知條件與目標。",
++            "solution": "步驟一：辨認題型與對應觀念；步驟二：寫出要用的定義／公式與適用條件；"
++                        "步驟三：逐步代入計算或推理，每一步寫明理由；步驟四：檢查答案合理性"
++                        "（單位、範圍、特殊情況）；步驟五：把這題的關鍵想法濃縮成一句話筆記。",
++        },
++        "exercises": [
++            {"question": f"自我檢核 1：不用看書，寫出{topic}最重要的 3 個定義或規則，並各舉一例。",
++             "hint": "想不起來就回教材找關鍵字，再用自己的話改寫。",
++             "answer": "參考方向：能正確寫出定義、適用條件與一個具體例子，即表示觀念建立完成；"
++                       "若只能背誦原文，代表還沒理解，請再做一次範例遮答重做。"},
++            {"question": f"自我檢核 2：從習題中挑 3 題{topic}不同題型的題目限時作答，記錄每題卡住的位置。",
++             "hint": "先判斷題型再動筆；卡超過 3 分鐘就先看提示或範例的對應步驟。",
++             "answer": "參考方向：對照課本／解答訂正，把錯誤分類為觀念不清、計算失誤、條件看錯三類，"
++                       "觀念不清的題目隔天再重做一次。"},
++            {"question": f"自我檢核 3：設計一個{topic}的「陷阱題」——表面像某題型、實際條件不同，並寫出破解關鍵。",
++             "hint": "從公式的適用條件下手，改變一個前提條件看看結論如何改變。",
++             "answer": "參考方向：能指出條件改變後哪個步驟失效、應改用什麼方法，就代表你掌握了這個單元的邊界。"},
++        ],
++        "keywords": [subject, unit, f"{unit} 定義", f"{unit} 範例", f"{unit} 常見錯誤", f"{unit} 練習題"],
++    }
++
++
++def llm_learning(subject: str, title: str) -> dict:
++    """用 Groq（AISuite）生成完整學習資源。失敗時拋例外，由 caller fallback。"""
++    import aisuite as ai
++
++    unit = extract_unit(subject, title)
++    client = ai.Client()
++    prompt = (
++        "你是專業家教。請為下列學習任務製作完整學習資源，內容要具體、可直接學習，不要空泛口號。\n"
++        f"科目：{subject}\n單元：{unit}\n任務：{title}\n"
++        "請用繁體中文，只輸出 JSON 物件，不要其他文字，格式：\n"
++        '{"summary":["重點整理條列，5-8 點，含關鍵定義/公式/觀念"],'
++        '"example":{"question":"一道代表性例題","solution":"逐步講解，寫明每步理由"},'
++        '"exercises":[{"question":"練習題","hint":"提示","answer":"完整解答與解析"}],'
++        '"keywords":["延伸學習關鍵字 5-8 個"]}\n'
++        "exercises 請給 3 題，難度由易到難。"
++    )
++    resp = client.chat.completions.create(
++        model=GROQ_MODEL,
++        messages=[{"role": "user", "content": prompt}],
++        temperature=0.4,
++    )
++    content = resp.choices[0].message.content
++    match = re.search(r"\{.*\}", content, re.S)
++    data = json.loads(match.group(0))
++    # 基本驗證與正規化
++    summary = [str(s) for s in data.get("summary", []) if str(s).strip()]
++    example = data.get("example") or {}
++    exercises = []
++    for e in data.get("exercises", []):
++        if isinstance(e, dict) and e.get("question"):
++            exercises.append({"question": str(e["question"]),
++                              "hint": str(e.get("hint", "")),
++                              "answer": str(e.get("answer", ""))})
++    keywords = [str(k) for k in data.get("keywords", []) if str(k).strip()]
++    if not summary or not example.get("question") or not exercises:
++        raise ValueError("LLM 學習資源格式不完整")
++    return {"unit": unit, "summary": summary,
++            "example": {"question": str(example["question"]),
++                        "solution": str(example.get("solution", ""))},
++            "exercises": exercises, "keywords": keywords}
++
++
++def _learning_conn(db_path=DB_PATH):
++    conn = _conn(db_path)
++    conn.execute(
++        "CREATE TABLE IF NOT EXISTS learning_cache ("
++        "cache_key TEXT PRIMARY KEY, subject TEXT, unit TEXT, title TEXT,"
++        " mode TEXT, content_json TEXT, created_at TEXT)")
++    return conn
++
++
++def get_learning(subject: str, title: str, force: bool = False,
++                 db_path=DB_PATH) -> dict:
++    """取得任務學習資源：先查 SQLite 快取，沒有才生成（LLM 優先，失敗 fallback 規則式）。
++
++    回傳 {subject, title, unit, mode: llm|rule, cached: bool, content: {...}}
++    若快取是規則式、現在有 LLM 可用，會自動升級重新生成。
++    """
++    key = hashlib.sha256(f"{subject}|{title}".encode("utf-8")).hexdigest()
++    if not force:
++        with _learning_conn(db_path) as conn:
++            row = conn.execute(
++                "SELECT mode, content_json FROM learning_cache WHERE cache_key=?",
++                (key,)).fetchone()
++        if row and (row[0] == "llm" or not llm_available()):
++            content = json.loads(row[1])
++            return {"subject": subject, "title": title,
++                    "unit": content.get("unit", extract_unit(subject, title)),
++                    "mode": row[0], "cached": True, "content": content}
++    mode, content = "rule", None
++    if llm_available():
++        try:
++            content = llm_learning(subject, title)
++            mode = "llm"
++        except Exception:
++            content = None
++    if content is None:
++        content = rule_based_learning(subject, title)
++        mode = "rule"
++    with _learning_conn(db_path) as conn:
++        conn.execute(
++            "INSERT OR REPLACE INTO learning_cache"
++            "(cache_key,subject,unit,title,mode,content_json,created_at)"
++            " VALUES(?,?,?,?,?,?,?)",
++            (key, subject, content["unit"], title, mode,
++             json.dumps(content, ensure_ascii=False),
++             datetime.now(timezone.utc).isoformat()))
++    return {"subject": subject, "title": title, "unit": content["unit"],
++            "mode": mode, "cached": False, "content": content}
+--- a/app.py
++++ b/app.py
+@@ -122,6 +122,14 @@
+                     "overflow_hours": round(sum(t.hours for t in overflow), 1),
+                     "days_left": max((exam - date.today()).days, 0),
+                 }))
++            elif self.path == "/api/learning":
++                subject = str(body.get("subject", "")).strip()
++                title = str(body.get("title", "")).strip()
++                if not subject or not title:
++                    self._json({"error": "缺少科目或任務名稱"}, 400)
++                    return
++                self._json(planner.get_learning(
++                    subject, title, force=bool(body.get("force"))))
+             elif self.path == "/api/progress":
+                 done_ids = {int(i) for i in body.get("done_ids", [])}
+                 for t in planner.load_tasks():
+--- a/static/index.html
++++ b/static/index.html
+@@ -70,6 +70,30 @@
+ .task .title{flex:1;font-size:14px}
+ .task.done .title{color:var(--muted);text-decoration:line-through}
+ .task .hrs{color:var(--muted);font-size:13px;flex:none}
++.learn-btn{flex:none;border:1.5px solid var(--teal);background:#e6f4f4;color:var(--teal-d);
++  border-radius:99px;padding:4px 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
++.learn-btn:hover{background:var(--teal);color:#fff}
++#learnOverlay{position:fixed;inset:0;background:rgba(11,36,64,.55);z-index:60;display:none;
++  align-items:flex-start;justify-content:center;padding:24px 14px;overflow-y:auto}
++#learnOverlay.show{display:flex}
++.learn-panel{background:#fff;border-radius:18px;max-width:760px;width:100%;padding:26px 28px;
++  box-shadow:0 24px 60px rgba(0,0,0,.35)}
++.learn-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
++.learn-head h2{color:var(--navy);font-size:20px}
++.learn-meta{color:var(--muted);font-size:13px;margin-top:4px}
++.learn-close{border:none;background:#eef4f8;border-radius:50%;width:36px;height:36px;font-size:16px;cursor:pointer;flex:none}
++.learn-sec{margin-top:20px}
++.learn-sec h3{color:var(--navy);font-size:15px;margin-bottom:9px}
++.learn-sec ul{margin-left:20px}
++.learn-sec li{margin:6px 0;font-size:14px;line-height:1.65}
++.learn-box{background:#f2fbfa;border:1.5px solid #cdeae9;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.7;white-space:pre-wrap}
++.exercise{border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:10px;font-size:14px;line-height:1.65}
++.exercise details{margin-top:8px}
++.exercise summary{color:var(--teal-d);font-size:13px}
++.exercise .ans{background:#fff8ec;border-radius:8px;padding:10px 12px;margin-top:8px;white-space:pre-wrap}
++.kw-chip{display:inline-block;background:#eef4f8;color:var(--navy);border-radius:99px;
++  padding:4px 12px;font-size:12px;font-weight:700;margin:0 6px 8px 0}
++.learn-loading{text-align:center;color:var(--muted);padding:44px 0;font-size:15px}
+ .empty{text-align:center;color:var(--muted);padding:44px 20px;font-size:15px}
+ .empty .big{font-size:44px;margin-bottom:10px}
+ .stat-row{display:grid;grid-template-columns:110px 1fr 92px;gap:12px;align-items:center;padding:8px 0;font-size:14px}
+@@ -193,6 +217,7 @@
+     </div>
+   </div>
+ </main>
++<div id="learnOverlay"><div class="learn-panel" id="learnPanel"></div></div>
+ <div id="toast"></div>
+ 
+ <script>
+@@ -376,11 +401,18 @@
+           <input type="checkbox" data-id="${t.id}" ${t.done?'checked':''}>
+           <span class="chip" style="background:${colorOf(t.subject)}">${t.subject}</span>
+           <span class="title">${t.title}</span><span class="hrs">${t.hours} 小時</span>
++          <button type="button" class="learn-btn" data-learn="${t.id}">📖 學習</button>
+         </label>`).join("")}
+       </div>`;
+     }).join("");
+     tt.querySelectorAll("input[type=checkbox]").forEach(cb =>
+       cb.addEventListener("change", saveProgress));
++    tt.querySelectorAll("[data-learn]").forEach(b =>
++      b.addEventListener("click", e=>{
++        e.preventDefault(); e.stopPropagation();
++        const t = state.tasks.find(x => x.id == b.dataset.learn);
++        if(t) openLearning(t.subject, t.title);
++      }));
+   }
+ 
+   // stats
+@@ -394,6 +426,45 @@
+       <span class="val">${s.done}/${s.total} · ${s.rate}%</span></div>`).join("");
+   }
+ }
++// ---- 學習資源面板 ----
++async function openLearning(subject, title, force=false){
++  const ov = $("learnOverlay"), panel = $("learnPanel");
++  ov.classList.add("show");
++  panel.innerHTML = `<div class="learn-loading"><span class="spinner" style="border-color:#cdeae9;border-top-color:var(--teal)"></span>正在準備「${esc(title)}」的學習資源…</div>`;
++  try{
++    const d = await api("/api/learning", {subject, title, force});
++    const c = d.content;
++    panel.innerHTML = `
++      <div class="learn-head"><div>
++        <h2>📖 ${esc(d.unit)}</h2>
++        <div class="learn-meta">${esc(subject)} · ${esc(title)} ·
++          ${d.mode==="llm" ? "🤖 LLM 生成（Groq）" : "📐 範本式學習指引（設定 GROQ_API_KEY 後由 LLM 生成完整內容）"}
++          ${d.cached ? "· 已快取" : ""}</div></div>
++        <button class="learn-close" id="learnClose">✕</button></div>
++      <div class="learn-sec"><h3>📌 重點整理</h3>
++        <ul>${c.summary.map(s=>`<li>${esc(s)}</li>`).join("")}</ul></div>
++      <div class="learn-sec"><h3>✏️ 例題講解</h3>
++        <div class="learn-box"><b>題目：</b>${esc(c.example.question)}\n\n<b>講解：</b>${esc(c.example.solution)}</div></div>
++      <div class="learn-sec"><h3>🧪 練習題</h3>
++        ${c.exercises.map((e,i)=>`<div class="exercise"><b>第 ${i+1} 題：</b>${esc(e.question)}
++          ${e.hint?`<details><summary>💡 看提示</summary><div class="ans">${esc(e.hint)}</div></details>`:""}
++          <details><summary>✅ 看答案與解析</summary><div class="ans">${esc(e.answer)}</div></details>
++        </div>`).join("")}</div>
++      <div class="learn-sec"><h3>🔎 延伸關鍵字</h3>
++        ${c.keywords.map(k=>`<span class="kw-chip">${esc(k)}</span>`).join("")}</div>
++      <div class="actions">
++        <button class="btn btn-ghost" id="learnRegen">🔄 重新生成</button>
++      </div>`;
++    $("learnClose").addEventListener("click", ()=> ov.classList.remove("show"));
++    $("learnRegen").addEventListener("click", ()=> openLearning(subject, title, true));
++  }catch(e){
++    panel.innerHTML = `<div class="learn-loading">載入失敗：${esc(e.message)}<br><br>
++      <button class="btn btn-ghost" onclick="document.getElementById('learnOverlay').classList.remove('show')">關閉</button></div>`;
++  }
++}
++$("learnOverlay").addEventListener("click", e=>{
++  if(e.target === $("learnOverlay")) $("learnOverlay").classList.remove("show");
++});
+ async function saveProgress(){
+   const ids = [...document.querySelectorAll("#timetable input:checked")]
+     .map(cb => parseInt(cb.dataset.id));
+--- a/tests/test_planner.py
++++ b/tests/test_planner.py
+@@ -85,3 +85,18 @@
+     eng = df[df["科目"] == "英文"].iloc[0]
+     assert eng["總任務"] == 2 and eng["已完成"] == 1 and eng["完成率%"] == 50.0
+ 
++
++def test_learning_resources_rule_mode_and_cache(tmp_path, monkeypatch):
++    monkeypatch.delenv("GROQ_API_KEY", raising=False)
++    monkeypatch.delenv("Groq", raising=False)
++    db = tmp_path / "learn.db"
++    r = planner.get_learning("微積分", "整理積分重點筆記", db_path=db)
++    assert r["mode"] == "rule" and r["cached"] is False and r["unit"] == "積分"
++    c = r["content"]
++    assert c["summary"] and c["example"]["question"] and c["example"]["solution"]
++    assert len(c["exercises"]) == 3
++    assert all(e["question"] and e["answer"] for e in c["exercises"])
++    assert c["keywords"]
++    r2 = planner.get_learning("微積分", "整理積分重點筆記", db_path=db)
++    assert r2["cached"] is True and r2["content"] == c
++    assert planner.extract_unit("資料結構", "加強樹觀念釐清（弱項）") == "樹"
